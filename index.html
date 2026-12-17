@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Taman Main Ceria — Game Tembak Balon &amp; Puzzle Anak</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 45%, #fef9c3 100%);
+      min-height: 100vh;
+      margin: 0;
+      overflow-x: hidden;
+      color: #1e293b;
+    }
+
+    .btn-3d {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 0 rgba(0, 0, 0, 0.2) !important;
+    }
+
+    .tab-active {
+      background: linear-gradient(135deg, #f97316, #fb923c);
+      color: #ffffff;
+      box-shadow: 0 4px 0 0 #c2410c;
+    }
+    .tab-inactive {
+      background: #ffffff;
+      color: #475569;
+      box-shadow: 0 4px 0 0 #cbd5e1;
+    }
+
+    .puzzle-tile {
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+      cursor: pointer;
+    }
+    .puzzle-tile:hover {
+      transform: scale(1.03);
+      z-index: 5;
+    }
+    .puzzle-tile.selected {
+      transform: scale(1.06);
+      box-shadow: 0 0 0 4px #facc15, 0 10px 20px rgba(250, 204, 21, 0.45);
+      z-index: 10;
+    }
+    .puzzle-tile.hint-glow {
+      animation: hintPulse 0.7s ease-in-out infinite alternate;
+      z-index: 9;
+    }
+    @keyframes hintPulse {
+      from {
+        box-shadow: 0 0 0 3px #22c55e, 0 0 10px rgba(34, 197, 94, 0.5);
+        transform: scale(1.02);
+      }
+      to {
+        box-shadow: 0 0 0 6px #4ade80, 0 0 22px rgba(34, 197, 94, 0.8);
+        transform: scale(1.06);
+      }
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .float-slow {
+      animation: floatSlow 2.6s ease-in-out infinite;
+    }
+
+    #shooterCanvas {
+      touch-action: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- Top Navigation Bar -->
+  <header class="w-full max-w-4xl mx-auto px-3 pt-3 pb-2">
+    <div class="bg-white/90 backdrop-blur rounded-2xl shadow-md border-2 border-sky-200 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center text-2xl shadow-sm">
+          🎡
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-black text-sky-900 leading-tight">Taman Main Ceria</h1>
+          <p class="text-xs font-semibold text-sky-600 hidden sm:block">Game Seru &amp; Aman untuk Anak</p>
+        </div>
+      </div>
+
+      <!-- Mode Tabs -->
+      <nav class="flex items-center gap-2" aria-label="Pilih Permainan">
+        <button id="tabShooter" type="button" class="btn-3d tab-active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
+          <span>🎯</span><span>Tembak Balon</span>
+        </button>
+        <button id="tabPuzzle" type="button" class="btn-3d tab-inactive px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
+          <span>🧩</span><span>Puzzle Ceria</span>
+        </button>
+      </nav>
+
+      <!-- Sound Toggle -->
+      <button id="soundToggle" type="button" title="Suara Aktif/Mati" class="btn-3d bg-sky-100 hover:bg-sky-200 text-sky-900 border-2 border-sky-300 px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1 shadow-[0_3px_0_0_#7dd3fc]">
+        <span id="soundIcon">🔊</span>
+        <span id="soundLabel" class="hidden sm:inline">Suara</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="w-full max-w-4xl mx-auto px-3 pb-5 flex-1 flex flex-col">
+
+    <!-- ==================== GAME 1: TEMBAK BALON ==================== -->
+    <section id="shooterSection" class="flex flex-col gap-3 flex-1">
+
+      <!-- HUD & Difficulty Bar -->
+      <div class="bg-white/90 rounded-2xl border-2 border-sky-200 shadow-sm p-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div class="bg-amber-100 border border-amber-300 rounded-xl px-3 py-1 flex items-center gap-1.5">
+            <span class="text-base">⭐</span>
+            <div>
+              <div class="text-[10px] font-bold uppercase text-amber-700 leading-none">Skor</div>
+              <div id="scoreVal" class="text-base sm:text-lg font-black text-amber-900 leading-tight">0</div>
+            </div>
+          </div>
+
+          <div class="bg-rose-100 border border-rose-300 rounded-xl px-3 py-1 flex items-center gap-1.5">
+            <span class="text-base">⏱️</span>
+            <div>
+              <div class="text-[10px] font-bold uppercase text-rose-700 leading-none">Waktu</div>
+              <div id="timeVal" class="text-base sm:text-lg font-black text-rose-900 leading-tight">60d</div>
+            </div>
+          </div>
+
+          <div class="bg-emerald-100 border border-emerald-300 rounded-xl px-3 py-1 flex items-center gap-1.5">
+            <span class="text-base">🚀</span>
+            <div>
+              <div class="text-[10px] font-bold uppercase text-emerald-700 leading-none">Level</div>
+              <div id="levelVal" class="text-base sm:text-lg font-black text-emerald-900 leading-tight">1</div>
+            </div>
+          </div>
+
+          <div class="bg-purple-100 border border-purple-300 rounded-xl px-3 py-1 hidden sm:flex items-center gap-1.5">
+            <span class="text-base">🏆</span>
+            <div>
+              <div class="text-[10px] font-bold uppercase text-purple-700 leading-none">Rekor</div>
+              <div id="bestScoreVal" class="text-base sm:text-lg font-black text-purple-900 leading-tight">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <select id="shooterDiff" aria-label="Tingkat Kesulitan" class="bg-sky-50 border-2 border-sky-300 text-sky-900 text-xs sm:text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-sky-400">
+            <option value="easy">😊 Santai (Mudah)</option>
+            <option value="medium" selected>🌟 Seru (Sedang)</option>
+            <option value="hard">⚡ Cepat (Tantangan)</option>
+          </select>
+
+          <button id="btnPauseShooter" type="button" class="btn-3d bg-yellow-400 hover:bg-yellow-300 text-yellow-950 font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#ca8a04]">
+            ⏸️ Jeda
+          </button>
+          <button id="btnRestartShooter" type="button" class="btn-3d bg-sky-500 hover:bg-sky-400 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#0369a1]">
+            🔄 Ulang
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div id="canvasContainer" class="relative w-full h-[380px] sm:h-[440px] rounded-3xl overflow-hidden border-4 border-white shadow-xl bg-gradient-to-b from-sky-400 via-sky-200 to-emerald-200">
+        <canvas id="shooterCanvas"></canvas>
+
+        <!-- Start Overlay -->
+        <div id="shooterStartOverlay" class="absolute inset-0 bg-sky-900/45 backdrop-blur-[2px] flex items-center justify-center p-4 z-20">
+          <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-sm w-full text-center shadow-2xl border-4 border-yellow-300">
+            <div class="text-5xl mb-2 float-slow">🎈🚀⭐</div>
+            <h2 class="text-2xl font-black text-sky-900 mb-1">Tembak Balon Bintang!</h2>
+            <p class="text-xs sm:text-sm text-slate-600 font-medium mb-4">
+              Sentuh atau klik balon lucu untuk menembak gelembung bintang! Tangkap <strong>Balon Bintang (+30)</strong> dan <strong>Balon Pelangi (+5 detik)</strong>.
+            </p>
+            <button id="btnStartShooter" type="button" class="btn-3d w-full bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-400 hover:to-emerald-400 text-white text-lg font-black py-3 rounded-2xl shadow-[0_5px_0_0_#15803d]">
+              ▶️ Mulai Bermain!
+            </button>
+          </div>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="shooterPauseOverlay" class="hidden absolute inset-0 bg-sky-950/50 backdrop-blur-[2px] flex items-center justify-center p-4 z-20">
+          <div class="bg-white rounded-3xl p-6 max-w-xs w-full text-center shadow-2xl border-4 border-sky-300">
+            <div class="text-4xl mb-2">⏸️</div>
+            <h2 class="text-xl font-black text-sky-900 mb-2">Permainan Dijeda</h2>
+            <p class="text-xs text-slate-600 mb-4">Istirahat sebentar, lalu lanjutkan lagi!</p>
+            <button id="btnResumeShooter" type="button" class="btn-3d w-full bg-green-500 hover:bg-green-400 text-white font-black py-2.5 rounded-2xl shadow-[0_4px_0_0_#15803d]">
+              ▶️ Lanjutkan
+            </button>
+          </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="shooterEndOverlay" class="hidden absolute inset-0 bg-indigo-950/55 backdrop-blur-[3px] flex items-center justify-center p-4 z-20">
+          <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-sm w-full text-center shadow-2xl border-4 border-amber-300">
+            <div id="shooterStars" class="text-4xl mb-1">⭐⭐⭐</div>
+            <h2 class="text-2xl font-black text-indigo-900">Hebat Sekali!</h2>
+            <p id="shooterEndMsg" class="text-xs sm:text-sm font-semibold text-slate-600 mb-3">Kamu berhasil memecahkan banyak balon!</p>
+            <div class="grid grid-cols-2 gap-2 mb-4">
+              <div class="bg-amber-50 border border-amber-200 rounded-2xl p-2.5">
+                <div class="text-[11px] font-bold text-amber-700">Skor Kamu</div>
+                <div id="finalScoreVal" class="text-2xl font-black text-amber-900">0</div>
+              </div>
+              <div class="bg-purple-50 border border-purple-200 rounded-2xl p-2.5">
+                <div class="text-[11px] font-bold text-purple-700">Rekor Terbaik</div>
+                <div id="finalBestVal" class="text-2xl font-black text-purple-900">0</div>
+              </div>
+            </div>
+            <button id="btnPlayAgainShooter" type="button" class="btn-3d w-full bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-white text-base font-black py-3 rounded-2xl shadow-[0_5px_0_0_#c2410c]">
+              🎮 Main Lagi!
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kid-Friendly On-Screen Controls -->
+      <div class="bg-white/90 rounded-2xl border-2 border-sky-200 p-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button id="btnMoveLeft" type="button" aria-label="Geser Kiri" class="btn-3d bg-sky-100 hover:bg-sky-200 active:bg-sky-300 text-sky-900 font-black text-xl w-14 h-12 rounded-2xl border-2 border-sky-300 shadow-[0_4px_0_0_#7dd3fc]">
+            ⬅️
+          </button>
+          <button id="btnMoveRight" type="button" aria-label="Geser Kanan" class="btn-3d bg-sky-100 hover:bg-sky-200 active:bg-sky-300 text-sky-900 font-black text-xl w-14 h-12 rounded-2xl border-2 border-sky-300 shadow-[0_4px_0_0_#7dd3fc]">
+            ➡️
+          </button>
+        </div>
+
+        <p class="text-xs text-slate-500 font-semibold hidden md:block text-center">
+          Klik/Sentuh langsung di layar untuk menembak, atau gunakan tombol panah &amp; Spasi!
+        </p>
+
+        <button id="btnFire" type="button" class="btn-3d flex-1 sm:flex-none bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-400 hover:to-pink-400 text-white font-black text-sm sm:text-base px-6 h-12 rounded-2xl shadow-[0_4px_0_0_#be123c]">
+          🌟 TEMBAK!
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== GAME 2: PUZZLE CERIA ==================== -->
+    <section id="puzzleSection" class="hidden flex-col gap-3 flex-1">
+
+      <!-- Puzzle Controls Header -->
+      <div class="bg-white/90 rounded-2xl border-2 border-amber-200 shadow-sm p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <!-- Theme Picker -->
+        <div class="flex items-center gap-1.5 flex-wrap" id="themeButtons">
+          <button type="button" data-theme="cat" class="theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-orange-500 text-white shadow-[0_3px_0_0_#c2410c]">🐱 Kucing</button>
+          <button type="button" data-theme="rocket" class="theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]">🚀 Roket</button>
+          <button type="button" data-theme="dino" class="theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]">🦕 Dino</button>
+          <button type="button" data-theme="ocean" class="theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]">🐠 Laut</button>
+        </div>
+
+        <!-- Size & Action Buttons -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <select id="puzzleSize" aria-label="Ukuran Puzzle" class="bg-amber-50 border-2 border-amber-300 text-amber-900 text-xs sm:text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none">
+            <option value="2">🐣 2×2 (Balita)</option>
+            <option value="3" selected>😊 3×3 (Anak)</option>
+            <option value="4">🏆 4×4 (Jagoan)</option>
+          </select>
+
+          <button id="btnPeek" type="button" class="btn-3d bg-sky-500 hover:bg-sky-400 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#0369a1]">
+            👁️ Intip
+          </button>
+          <button id="btnHint" type="button" class="btn-3d bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#15803d]">
+            💡 Bantuan
+          </button>
+          <button id="btnShuffle" type="button" class="btn-3d bg-amber-400 hover:bg-amber-300 text-amber-950 font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#b45309]">
+            🔀 Acak
+          </button>
+        </div>
+      </div>
+
+      <!-- Puzzle Workspace -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+        <!-- Board Column -->
+        <div class="md:col-span-8 bg-white/90 rounded-3xl border-4 border-white shadow-xl p-3 sm:p-4 flex flex-col items-center">
+          <div class="w-full max-w-[420px] flex items-center justify-between mb-2 px-1">
+            <span class="text-xs sm:text-sm font-extrabold text-slate-700" id="puzzleInstruction">Ketuk 2 potongan gambar untuk menukarnya!</span>
+            <span class="text-xs font-black text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full" id="puzzleProgressText">0%</span>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="w-full max-w-[420px] h-2.5 bg-slate-200 rounded-full overflow-hidden mb-3">
+            <div id="puzzleProgressBar" class="h-full bg-gradient-to-r from-emerald-400 to-green-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+
+          <!-- Grid Wrapper -->
+          <div class="relative w-full max-w-[420px] aspect-square bg-amber-50 rounded-2xl p-2 border-2 border-amber-200 shadow-inner">
+            <div id="puzzleGrid" class="w-full h-full grid gap-1.5"></div>
+
+            <!-- Peek Preview Overlay -->
+            <div id="peekOverlay" class="hidden absolute inset-2 rounded-xl overflow-hidden z-20 bg-white shadow-lg border-4 border-sky-400">
+              <canvas id="peekCanvas" width="420" height="420" class="w-full h-full block"></canvas>
+              <button id="btnClosePeek" type="button" class="absolute top-2 right-2 bg-sky-600 text-white text-xs font-black px-3 py-1.5 rounded-full shadow">
+                ✕ Tutup
+              </button>
+            </div>
+
+            <!-- Win Overlay -->
+            <div id="puzzleWinOverlay" class="hidden absolute inset-0 bg-emerald-900/60 backdrop-blur-[2px] rounded-2xl flex items-center justify-center p-4 z-30">
+              <div class="bg-white rounded-3xl p-5 max-w-xs w-full text-center shadow-2xl border-4 border-yellow-300">
+                <div id="puzzleWinStars" class="text-4xl mb-1">⭐⭐⭐</div>
+                <h3 class="text-2xl font-black text-emerald-800">Hore! Selesai!</h3>
+                <p id="puzzleWinSummary" class="text-xs sm:text-sm font-semibold text-slate-600 mt-1 mb-4">Kamu menyelesaikannya dengan hebat!</p>
+                <div class="flex gap-2">
+                  <button id="btnPuzzleAgain" type="button" class="btn-3d flex-1 bg-amber-400 hover:bg-amber-300 text-amber-950 font-black py-2.5 rounded-xl text-sm shadow-[0_4px_0_0_#b45309]">
+                    🔄 Ulang
+                  </button>
+                  <button id="btnPuzzleNext" type="button" class="btn-3d flex-1 bg-emerald-500 hover:bg-emerald-400 text-white font-black py-2.5 rounded-xl text-sm shadow-[0_4px_0_0_#15803d]">
+                    ➡️ Tema Lain
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side Reference & Stats Column -->
+        <div class="md:col-span-4 flex flex-col gap-3">
+          <div class="bg-white/90 rounded-2xl border-2 border-amber-200 p-3 shadow-sm">
+            <div class="text-xs font-extrabold text-amber-800 uppercase tracking-wide mb-2 flex items-center justify-between">
+              <span>🖼️ Contoh Gambar</span>
+              <span id="puzzleThemeTitle" class="text-sky-700 normal-case">Kucing Taman</span>
+            </div>
+            <div class="w-36 h-36 sm:w-44 sm:h-44 md:w-full md:h-auto md:aspect-square mx-auto rounded-xl overflow-hidden border-2 border-amber-200 shadow-sm bg-sky-50">
+              <canvas id="refCanvas" width="320" height="320" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-white/90 rounded-2xl border-2 border-sky-200 p-3 text-center shadow-sm">
+              <div class="text-xs font-bold text-sky-600">👆 Langkah</div>
+              <div id="puzzleMovesVal" class="text-2xl font-black text-sky-900">0</div>
+            </div>
+            <div class="bg-white/90 rounded-2xl border-2 border-rose-200 p-3 text-center shadow-sm">
+              <div class="text-xs font-bold text-rose-600">⏱️ Waktu</div>
+              <div id="puzzleTimeVal" class="text-2xl font-black text-rose-900">00:00</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast notification -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-full shadow-lg pointer-events-none opacity-0 transition-opacity duration-300 z-50"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. SOUND ENGINE (Web Audio API — zero external audio files)
+      // ============================================================
+      const SoundFX = {
+        ctx: null,
+        muted: false,
+        ensure() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        },
+        tone(freq, dur, type = 'sine', vol = 0.14, slideTo = null, delay = 0) {
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + dur);
+          }
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        },
+        shoot() {
+          this.tone(540, 0.11, 'triangle', 0.12, 920);
+        },
+        pop(combo = 1) {
+          const base = 340 + Math.min(combo, 8) * 55;
+          this.tone(base, 0.12, 'sine', 0.18, base * 1.8);
+        },
+        bonus() {
+          this.tone(523, 0.1, 'triangle', 0.15, null, 0);
+          this.tone(659, 0.1, 'triangle', 0.15, null, 0.07);
+          this.tone(784, 0.14, 'triangle', 0.16, null, 0.14);
+          this.tone(1046, 0.22, 'sine', 0.18, null, 0.21);
+        },
+        oops() {
+          this.tone(240, 0.18, 'sawtooth', 0.09, 130);
+        },
+        swap() {
+          this.tone(440, 0.08, 'sine', 0.12, 580);
+        },
+        correctTile() {
+          this.tone(660, 0.1, 'sine', 0.13, 880);
+        },
+        win() {
+          const notes = [523, 659, 784, 1046, 784, 1046];
+          notes.forEach((n, i) => {
+            this.tone(n, i === notes.length - 1 ? 0.35 : 0.12, 'triangle', 0.16, null, i * 0.1);
+          });
+        },
+        gameOver() {
+          this.tone(523, 0.15, 'triangle', 0.13, null, 0);
+          this.tone(440, 0.15, 'triangle', 0.13, null, 0.14);
+          this.tone(392, 0.28, 'triangle', 0.14, null, 0.28);
+        }
+      };
+
+      // Toast helper
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 1900);
+      }
+
+      // Safe localStorage
+      function readBestScore() {
+        try {
+          return parseInt(localStorage.getItem('taman_main_best_score') || '0', 10) || 0;
+        } catch {
+          return 0;
+        }
+      }
+      function saveBestScore(val) {
+        try {
+          localStorage.setItem('taman_main_best_score', String(val));
+        } catch {
+          // ignore storage errors in sandbox
+        }
+      }
+
+      // ============================================================
+      // 2. TAB SWITCHING & SOUND TOGGLE
+      // ============================================================
+      let activeMode = 'shooter';
+      const tabShooter = document.getElementById('tabShooter');
+      const tabPuzzle = document.getElementById('tabPuzzle');
+      const shooterSection = document.getElementById('shooterSection');
+      const puzzleSection = document.getElementById('puzzleSection');
+
+      function switchMode(mode) {
+        activeMode = mode;
+        if (mode === 'shooter') {
+          tabShooter.classList.add('tab-active');
+          tabShooter.classList.remove('tab-inactive');
+          tabPuzzle.classList.remove('tab-active');
+          tabPuzzle.classList.add('tab-inactive');
+          shooterSection.classList.remove('hidden');
+          shooterSection.classList.add('flex');
+          puzzleSection.classList.add('hidden');
+          puzzleSection.classList.remove('flex');
+          resizeShooterCanvas();
+          drawShooterFrame();
+        } else {
+          tabPuzzle.classList.add('tab-active');
+          tabPuzzle.classList.remove('tab-inactive');
+          tabShooter.classList.remove('tab-active');
+          tabShooter.classList.add('tab-inactive');
+          puzzleSection.classList.remove('hidden');
+          puzzleSection.classList.add('flex');
+          shooterSection.classList.add('hidden');
+          shooterSection.classList.remove('flex');
+          // Auto-pause shooter if running
+          if (shooter.running && !shooter.paused) {
+            toggleShooterPause(true);
+          }
+        }
+      }
+
+      tabShooter.addEventListener('click', () => switchMode('shooter'));
+      tabPuzzle.addEventListener('click', () => switchMode('puzzle'));
+
+      const soundToggle = document.getElementById('soundToggle');
+      const soundIcon = document.getElementById('soundIcon');
+      const soundLabel = document.getElementById('soundLabel');
+      soundToggle.addEventListener('click', () => {
+        SoundFX.muted = !SoundFX.muted;
+        soundIcon.textContent = SoundFX.muted ? '🔇' : '🔊';
+        soundLabel.textContent = SoundFX.muted ? 'Mati' : 'Suara';
+        if (!SoundFX.muted) SoundFX.swap();
+      });
+
+      // ============================================================
+      // 3. GAME 1: TEMBAK BALON BINTANG (HTML5 Canvas Shooting Game)
+      // ============================================================
+      const canvasContainer = document.getElementById('canvasContainer');
+      const canvas = document.getElementById('shooterCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const scoreVal = document.getElementById('scoreVal');
+      const timeVal = document.getElementById('timeVal');
+      const levelVal = document.getElementById('levelVal');
+      const bestScoreVal = document.getElementById('bestScoreVal');
+      const shooterDiff = document.getElementById('shooterDiff');
+      const shooterStartOverlay = document.getElementById('shooterStartOverlay');
+      const shooterPauseOverlay = document.getElementById('shooterPauseOverlay');
+      const shooterEndOverlay = document.getElementById('shooterEndOverlay');
+      const btnStartShooter = document.getElementById('btnStartShooter');
+      const btnPauseShooter = document.getElementById('btnPauseShooter');
+      const btnResumeShooter = document.getElementById('btnResumeShooter');
+      const btnRestartShooter = document.getElementById('btnRestartShooter');
+      const btnPlayAgainShooter = document.getElementById('btnPlayAgainShooter');
+
+      const BALLOON_COLORS = [
+        { fill: '#ff6b6b', light: '#ffa8a8', border: '#e03131' },
+        { fill: '#4dabf7', light: '#a5d8ff', border: '#1971c2' },
+        { fill: '#51cf66', light: '#b2f2bb', border: '#2f9e44' },
+        { fill: '#cc5de8', light: '#eebefa', border: '#9c36b5' },
+        { fill: '#ff922b', light: '#ffd8a8', border: '#d9480f' }
+      ];
+
+      const shooter = {
+        w: 640,
+        h: 420,
+        running: false,
+        paused: false,
+        gameOver: false,
+        score: 0,
+        bestScore: readBestScore(),
+        timeLeft: 60,
+        level: 1,
+        combo: 0,
+        comboTimer: 0,
+        cannonX: 320,
+        cannonAngle: -Math.PI / 2,
+        moveLeft: false,
+        moveRight: false,
+        bullets: [],
+        targets: [],
+        particles: [],
+        popups: [],
+        clouds: [
+          { x: 90, y: 60, s: 1.0, v: 14 },
+          { x: 310, y: 95, s: 0.8, v: 10 },
+          { x: 520, y: 55, s: 1.1, v: 16 }
+        ],
+        spawnTimer: 0,
+        lastTime: 0,
+        rafId: null,
+        fireCooldown: 0
+      };
+
+      bestScoreVal.textContent = shooter.bestScore;
+
+      function resizeShooterCanvas() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        shooter.w = Math.max(280, Math.floor(rect.width));
+        shooter.h = Math.max(300, Math.floor(rect.height));
+        canvas.width = Math.floor(shooter.w * dpr);
+        canvas.height = Math.floor(shooter.h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        shooter.cannonX = Math.max(44, Math.min(shooter.w - 44, shooter.cannonX));
+        drawShooterFrame();
+      }
+
+      function getDiffParams() {
+        const d = shooterDiff.value;
+        if (d === 'easy') return { spawnMs: 1250, speedMul: 0.72, maxTargets: 6, allowCloud: false };
+        if (d === 'hard') return { spawnMs: 680, speedMul: 1.25, maxTargets: 11, allowCloud: true };
+        return { spawnMs: 920, speedMul: 1.0, maxTargets: 8, allowCloud: false };
+      }
+
+      function spawnBalloon() {
+        const cfg = getDiffParams();
+        if (shooter.targets.length >= cfg.maxTargets) return;
+
+        const rRoll = Math.random();
+        let kind = 'normal';
+        let radius = 25 + Math.random() * 7;
+        let points = 10;
+        let speed = (48 + Math.random() * 34 + (shooter.level - 1) * 10) * cfg.speedMul;
+        let color = BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+
+        if (rRoll < 0.13) {
+          kind = 'star';
+          radius = 22;
+          points = 30;
+          speed *= 1.28;
+          color = { fill: '#fcc419', light: '#fff3bf', border: '#e67700' };
+        } else if (rRoll < 0.21) {
+          kind = 'time';
+          radius = 24;
+          points = 15;
+          speed *= 1.1;
+          color = { fill: '#f06595', light: '#ffdeeb', border: '#c2255c' };
+        } else if (cfg.allowCloud && rRoll > 0.87) {
+          kind = 'storm';
+          radius = 24;
+          points = -10;
+          speed *= 0.95;
+          color = { fill: '#64748b', light: '#cbd5e1', border: '#334155' };
+        }
+
+        const margin = radius + 16;
+        shooter.targets.push({
+          x: margin + Math.random() * Math.max(20, shooter.w - margin * 2),
+          y: shooter.h + radius + 10,
+          baseX: 0,
+          swayAmp: 12 + Math.random() * 18,
+          swayFreq: 1.5 + Math.random() * 1.5,
+          age: Math.random() * 6,
+          r: radius,
+          vy: speed,
+          kind,
+          points,
+          color
+        });
+        const t = shooter.targets[shooter.targets.length - 1];
+        t.baseX = t.x;
+      }
+
+      function fireBubble(targetX = null, targetY = null) {
+        if (!shooter.running || shooter.paused || shooter.gameOver) return;
+        if (shooter.fireCooldown > 0) return;
+
+        const originX = shooter.cannonX;
+        const originY = shooter.h - 46;
+        let angle = shooter.cannonAngle;
+
+        if (targetX !== null && targetY !== null) {
+          const dx = targetX - originX;
+          const dy = Math.min(-35, targetY - originY);
+          angle = Math.atan2(dy, dx);
+          shooter.cannonAngle = Math.max(-Math.PI + 0.25, Math.min(-0.25, angle));
+        }
+
+        const speed = 590;
+        shooter.bullets.push({
+          x: originX + Math.cos(shooter.cannonAngle) * 30,
+          y: originY + Math.sin(shooter.cannonAngle) * 30,
+          vx: Math.cos(shooter.cannonAngle) * speed,
+          vy: Math.sin(shooter.cannonAngle) * speed,
+          r: 10,
+          hue: Math.floor(Math.random() * 360)
+        });
+        shooter.fireCooldown = 0.14;
+        SoundFX.shoot();
+      }
+
+      function createBurst(x, y, color, count = 14) {
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+          const sp = 70 + Math.random() * 150;
+          shooter.particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            r: 3 + Math.random() * 4.5,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+            color
+          });
+        }
+      }
+
+      function addPopup(x, y, text, color) {
+        shooter.popups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 });
+      }
+
+      function updateShooterHUD() {
+        scoreVal.textContent = shooter.score;
+        timeVal.textContent = Math.max(0, Math.ceil(shooter.timeLeft)) + 'd';
+        levelVal.textContent = shooter.level;
+        bestScoreVal.textContent = shooter.bestScore;
+      }
+
+      function startShooterGame() {
+        if (shooter.rafId) {
+          cancelAnimationFrame(shooter.rafId);
+          shooter.rafId = null;
+        }
+        shooter.running = true;
+        shooter.paused = false;
+        shooter.gameOver = false;
+        shooter.score = 0;
+        shooter.timeLeft = 60;
+        shooter.level = 1;
+        shooter.combo = 0;
+        shooter.comboTimer = 0;
+        shooter.cannonX = shooter.w / 2;
+        shooter.cannonAngle = -Math.PI / 2;
+        shooter.bullets = [];
+        shooter.targets = [];
+        shooter.particles = [];
+        shooter.popups = [];
+        shooter.spawnTimer = 0;
+        shooter.fireCooldown = 0;
+
+        shooterStartOverlay.classList.add('hidden');
+        shooterPauseOverlay.classList.add('hidden');
+        shooterEndOverlay.classList.add('hidden');
+        btnPauseShooter.textContent = '⏸️ Jeda';
+
+        // Seed 3 initial balloons so the screen is immediately lively
+        for (let i = 0; i < 3; i++) {
+          spawnBalloon();
+          if (shooter.targets[i]) {
+            shooter.targets[i].y = shooter.h - 90 - i * 65;
+          }
+        }
+
+        updateShooterHUD();
+        SoundFX.bonus();
+        shooter.lastTime = performance.now();
+        shooter.rafId = requestAnimationFrame(shooterLoop);
+      }
+
+      function toggleShooterPause(forcePause = null) {
+        if (!shooter.running || shooter.gameOver) return;
+        shooter.paused = forcePause !== null ? forcePause : !shooter.paused;
+        if (shooter.paused) {
+          shooterPauseOverlay.classList.remove('hidden');
+          btnPauseShooter.textContent = '▶️ Lanjut';
+        } else {
+          shooterPauseOverlay.classList.add('hidden');
+          btnPauseShooter.textContent = '⏸️ Jeda';
+          shooter.lastTime = performance.now();
+        }
+      }
+
+      function endShooterGame() {
+        shooter.running = false;
+        shooter.gameOver = true;
+        if (shooter.score > shooter.bestScore) {
+          shooter.bestScore = shooter.score;
+          saveBestScore(shooter.bestScore);
+        }
+        updateShooterHUD();
+
+        const starsEl = document.getElementById('shooterStars');
+        const msgEl = document.getElementById('shooterEndMsg');
+        document.getElementById('finalScoreVal').textContent = shooter.score;
+        document.getElementById('finalBestVal').textContent = shooter.bestScore;
+
+        if (shooter.score >= 300) {
+          starsEl.textContent = '⭐⭐⭐';
+          msgEl.textContent = 'Luar biasa! Kamu penembak gelembung bintang super!';
+          SoundFX.win();
+        } else if (shooter.score >= 140) {
+          starsEl.textContent = '⭐⭐☆';
+          msgEl.textContent = 'Keren sekali! Ayo main lagi untuk dapat 3 bintang!';
+          SoundFX.win();
+        } else {
+          starsEl.textContent = '⭐☆☆';
+          msgEl.textContent = 'Bagus! Terus berlatih menembak balon bintang ya!';
+          SoundFX.gameOver();
+        }
+        shooterEndOverlay.classList.remove('hidden');
+      }
+
+      function updateShooter(dt) {
+        // Clouds always drift softly
+        for (const c of shooter.clouds) {
+          c.x += c.v * dt;
+          if (c.x > shooter.w + 70) c.x = -70;
+        }
+
+        if (!shooter.running || shooter.paused || shooter.gameOver) return;
+
+        shooter.timeLeft -= dt;
+        if (shooter.timeLeft <= 0) {
+          shooter.timeLeft = 0;
+          endShooterGame();
+          return;
+        }
+
+        if (shooter.fireCooldown > 0) shooter.fireCooldown -= dt;
+        if (shooter.comboTimer > 0) {
+          shooter.comboTimer -= dt;
+          if (shooter.comboTimer <= 0) shooter.combo = 0;
+        }
+
+        // Cannon keyboard/button movement
+        const moveSpeed = 320;
+        if (shooter.moveLeft) shooter.cannonX -= moveSpeed * dt;
+        if (shooter.moveRight) shooter.cannonX += moveSpeed * dt;
+        shooter.cannonX = Math.max(42, Math.min(shooter.w - 42, shooter.cannonX));
+
+        // Spawn targets
+        const cfg = getDiffParams();
+        shooter.spawnTimer += dt * 1000;
+        const dynamicSpawn = Math.max(420, cfg.spawnMs - (shooter.level - 1) * 55);
+        if (shooter.spawnTimer >= dynamicSpawn) {
+          shooter.spawnTimer = 0;
+          spawnBalloon();
+        }
+
+        // Update bullets
+        for (let i = shooter.bullets.length - 1; i >= 0; i--) {
+          const b = shooter.bullets[i];
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          if (b.x < -20 || b.x > shooter.w + 20 || b.y < -20 || b.y > shooter.h + 20) {
+            shooter.bullets.splice(i, 1);
+          }
+        }
+
+        // Update targets
+        for (let i = shooter.targets.length - 1; i >= 0; i--) {
+          const t = shooter.targets[i];
+          t.age += dt;
+          t.y -= t.vy * dt;
+          t.x = t.baseX + Math.sin(t.age * t.swayFreq) * t.swayAmp;
+          t.x = Math.max(t.r + 6, Math.min(shooter.w - t.r - 6, t.x));
+          if (t.y < -t.r - 35) {
+            shooter.targets.splice(i, 1);
+          }
+        }
+
+        // Collision detection (bullets vs targets)
+        for (let bi = shooter.bullets.length - 1; bi >= 0; bi--) {
+          const b = shooter.bullets[bi];
+          let hit = false;
+          for (let ti = shooter.targets.length - 1; ti >= 0; ti--) {
+            const t = shooter.targets[ti];
+            const dx = b.x - t.x;
+            const dy = b.y - t.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < b.r + t.r + 3) {
+              hit = true;
+              shooter.targets.splice(ti, 1);
+
+              if (t.kind === 'storm') {
+                shooter.score = Math.max(0, shooter.score + t.points);
+                shooter.combo = 0;
+                createBurst(t.x, t.y, '#94a3b8', 12);
+                addPopup(t.x, t.y, '-10 ⚡', '#ef4444');
+                SoundFX.oops();
+              } else {
+                shooter.combo += 1;
+                shooter.comboTimer = 1.8;
+                const bonusCombo = shooter.combo >= 3 ? 5 : 0;
+                const gained = t.points + bonusCombo;
+                shooter.score += gained;
+
+                if (t.kind === 'time') {
+                  shooter.timeLeft = Math.min(99, shooter.timeLeft + 5);
+                  addPopup(t.x, t.y, '+5d 🌈', '#db2777');
+                  SoundFX.bonus();
+                } else if (t.kind === 'star') {
+                  addPopup(t.x, t.y, `+${gained} ⭐`, '#d97706');
+                  SoundFX.bonus();
+                } else {
+                  const label = bonusCombo ? `+${gained} 🔥` : `+${gained}`;
+                  addPopup(t.x, t.y, label, '#15803d');
+                  SoundFX.pop(shooter.combo);
+                }
+                createBurst(t.x, t.y, t.color.fill, 15);
+              }
+
+              // Level up every 120 points
+              const nextLv = Math.floor(shooter.score / 120) + 1;
+              if (nextLv > shooter.level) {
+                shooter.level = nextLv;
+                addPopup(shooter.w / 2, shooter.h / 2 - 20, `LEVEL ${shooter.level}! 🎉`, '#7c3aed');
+                SoundFX.bonus();
+              }
+              if (shooter.score > shooter.bestScore) {
+                shooter.bestScore = shooter.score;
+                saveBestScore(shooter.bestScore);
+              }
+              break;
+            }
+          }
+          if (hit) shooter.bullets.splice(bi, 1);
+        }
+
+        // Particles
+        for (let i = shooter.particles.length - 1; i >= 0; i--) {
+          const p = shooter.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 180 * dt;
+          p.life -= dt;
+          if (p.life <= 0) shooter.particles.splice(i, 1);
+        }
+
+        // Popups
+        for (let i = shooter.popups.length - 1; i >= 0; i--) {
+          const pop = shooter.popups[i];
+          pop.y -= 48 * dt;
+          pop.life -= dt;
+          if (pop.life <= 0) shooter.popups.splice(i, 1);
+        }
+
+        updateShooterHUD();
+      }
+
+      function drawCloud(x, y, s) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.arc(20, -6, 24, 0, Math.PI * 2);
+        ctx.arc(44, 0, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawBalloon(t) {
+        ctx.save();
+        ctx.translate(t.x, t.y);
+
+        // String
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, t.r);
+        ctx.quadraticCurveTo(Math.sin(t.age * 4) * 6, t.r + 14, 0, t.r + 28);
+        ctx.stroke();
+
+        // Balloon body
+        const grad = ctx.createRadialGradient(-t.r * 0.3, -t.r * 0.3, t.r * 0.12, 0, 0, t.r);
+        grad.addColorStop(0, t.color.light);
+        grad.addColorStop(1, t.color.fill);
+
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = t.color.border;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, t.r * 0.92, t.r, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Highlight shine
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.ellipse(-t.r * 0.32, -t.r * 0.32, t.r * 0.18, t.r * 0.3, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cute face or icon
+        if (t.kind === 'star') {
+          ctx.font = `${Math.floor(t.r * 0.95)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('⭐', 0, 2);
+        } else if (t.kind === 'time') {
+          ctx.font = `${Math.floor(t.r * 0.9)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('🌈', 0, 2);
+        } else if (t.kind === 'storm') {
+          ctx.font = `${Math.floor(t.r * 0.95)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('⚡', 0, 2);
+        } else {
+          // Cute smiling eyes & mouth
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(-t.r * 0.26, -t.r * 0.08, 3, 0, Math.PI * 2);
+          ctx.arc(t.r * 0.26, -t.r * 0.08, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, t.r * 0.05, t.r * 0.24, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawCannon() {
+        const cx = shooter.cannonX;
+        const cy = shooter.h - 42;
+
+        // Grass hills at bottom
+        ctx.fillStyle = '#4ade80';
+        ctx.beginPath();
+        ctx.ellipse(shooter.w * 0.25, shooter.h + 10, shooter.w * 0.45, 42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.ellipse(shooter.w * 0.78, shooter.h + 12, shooter.w * 0.48, 44, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Barrel
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(shooter.cannonAngle + Math.PI / 2);
+        ctx.fillStyle = '#f97316';
+        ctx.strokeStyle = '#9a3412';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(-12, -36, 24, 34, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Star stripe on barrel
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(-10, -24, 20, 7);
+        ctx.restore();
+
+        // Cute rounded base
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy + 8, 26, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Wheels
+        ctx.fillStyle = '#facc15';
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx - 18, cy + 16, 10, 0, Math.PI * 2);
+        ctx.arc(cx + 18, cy + 16, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      function drawShooterFrame() {
+        // Sky gradient
+        const sky = ctx.createLinearGradient(0, 0, 0, shooter.h);
+        sky.addColorStop(0, '#38bdf8');
+        sky.addColorStop(0.65, '#bae6fd');
+        sky.addColorStop(1, '#dcfce7');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, shooter.w, shooter.h);
+
+        // Smiling sun
+        ctx.save();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(shooter.w - 54, 52, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+        ctx.restore();
+
+        // Clouds
+        for (const c of shooter.clouds) {
+          drawCloud(c.x, c.y, c.s);
+        }
+
+        // Balloons
+        for (const t of shooter.targets) {
+          drawBalloon(t);
+        }
+
+        // Star-bubbles (bullets)
+        for (const b of shooter.bullets) {
+          ctx.save();
+          ctx.fillStyle = `hsl(${b.hue}, 95%, 65%)`;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.8)';
+          ctx.beginPath();
+          ctx.arc(b.x - 3, b.y - 3, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Particles
+        for (const p of shooter.particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Cannon
+        drawCannon();
+
+        // Popups
+        for (const pop of shooter.popups) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+          ctx.font = '900 18px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#ffffff';
+          ctx.strokeText(pop.text, pop.x, pop.y);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, pop.x, pop.y);
+          ctx.restore();
+        }
+      }
+
+      function shooterLoop(now) {
+        const dt = Math.min(0.05, (now - shooter.lastTime) / 1000);
+        shooter.lastTime = now;
+        updateShooter(dt);
+        drawShooterFrame();
+        if (shooter.running) {
+          shooter.rafId = requestAnimationFrame(shooterLoop);
+        } else {
+          shooter.rafId = null;
+        }
+      }
+
+      // Pointer / Touch aiming & firing on canvas
+      function getCanvasPoint(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+        const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (!shooter.running || shooter.paused || shooter.gameOver) return;
+        const pt = getCanvasPoint(e);
+        fireBubble(pt.x, pt.y);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!shooter.running || shooter.paused || shooter.gameOver) return;
+        const pt = getCanvasPoint(e);
+        const dx = pt.x - shooter.cannonX;
+        const dy = Math.min(-35, pt.y - (shooter.h - 46));
+        shooter.cannonAngle = Math.max(-Math.PI + 0.25, Math.min(-0.25, Math.atan2(dy, dx)));
+      });
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        if (activeMode !== 'shooter') return;
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') shooter.moveLeft = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') shooter.moveRight = true;
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+          if (shooter.running && !shooter.paused && !shooter.gameOver) {
+            e.preventDefault();
+            fireBubble();
+          }
+        }
+      });
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') shooter.moveLeft = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') shooter.moveRight = false;
+      });
+
+      // On-screen buttons
+      const btnMoveLeft = document.getElementById('btnMoveLeft');
+      const btnMoveRight = document.getElementById('btnMoveRight');
+      const btnFire = document.getElementById('btnFire');
+
+      const bindHold = (el, key) => {
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); shooter[key] = true; });
+        el.addEventListener('pointerup', () => { shooter[key] = false; });
+        el.addEventListener('pointerleave', () => { shooter[key] = false; });
+        el.addEventListener('pointercancel', () => { shooter[key] = false; });
+      };
+      bindHold(btnMoveLeft, 'moveLeft');
+      bindHold(btnMoveRight, 'moveRight');
+      btnFire.addEventListener('click', () => fireBubble());
+
+      btnStartShooter.addEventListener('click', startShooterGame);
+      btnRestartShooter.addEventListener('click', startShooterGame);
+      btnPlayAgainShooter.addEventListener('click', startShooterGame);
+      btnPauseShooter.addEventListener('click', () => toggleShooterPause());
+      btnResumeShooter.addEventListener('click', () => toggleShooterPause(false));
+      shooterDiff.addEventListener('change', () => {
+        if (shooter.running) {
+          showToast('Tingkat kesulitan diubah!');
+        }
+      });
+
+      // ============================================================
+      // 4. GAME 2: PUZZLE CERIA (Picture Swap Puzzle)
+      // ============================================================
+      const THEMES = {
+        cat: { title: 'Kucing Taman', draw: drawCatArt },
+        rocket: { title: 'Roket Angkasa', draw: drawRocketArt },
+        dino: { title: 'Dino Ceria', draw: drawDinoArt },
+        ocean: { title: 'Laut Biru', draw: drawOceanArt }
+      };
+      const THEME_ORDER = ['cat', 'rocket', 'dino', 'ocean'];
+
+      const puzzle = {
+        theme: 'cat',
+        size: 3,
+        tiles: [], // array of original indices
+        selectedPos: null,
+        moves: 0,
+        seconds: 0,
+        timerId: null,
+        solved: false,
+        hintPositions: []
+      };
+
+      const masterArtCanvas = document.createElement('canvas');
+      masterArtCanvas.width = 480;
+      masterArtCanvas.height = 480;
+
+      const puzzleGrid = document.getElementById('puzzleGrid');
+      const refCanvas = document.getElementById('refCanvas');
+      const peekCanvas = document.getElementById('peekCanvas');
+      const peekOverlay = document.getElementById('peekOverlay');
+      const puzzleWinOverlay = document.getElementById('puzzleWinOverlay');
+      const puzzleMovesVal = document.getElementById('puzzleMovesVal');
+      const puzzleTimeVal = document.getElementById('puzzleTimeVal');
+      const puzzleProgressBar = document.getElementById('puzzleProgressBar');
+      const puzzleProgressText = document.getElementById('puzzleProgressText');
+      const puzzleThemeTitle = document.getElementById('puzzleThemeTitle');
+      const puzzleSizeSelect = document.getElementById('puzzleSize');
+
+      // --- Vibrant Kid-Friendly Vector Illustrations on Canvas ---
+      function drawCatArt(c, w, h) {
+        // Sunny sky & green meadow
+        const bg = c.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#7dd3fc');
+        bg.addColorStop(0.6, '#fef08a');
+        bg.addColorStop(0.6, '#4ade80');
+        bg.addColorStop(1, '#16a34a');
+        c.fillStyle = bg;
+        c.fillRect(0, 0, w, h);
+
+        // Sun
+        c.fillStyle = '#facc15';
+        c.beginPath(); c.arc(w * 0.82, h * 0.16, 42, 0, Math.PI * 2); c.fill();
+
+        // Rainbow arch
+        const rCols = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6'];
+        rCols.forEach((col, i) => {
+          c.strokeStyle = col;
+          c.lineWidth = 10;
+          c.beginPath();
+          c.arc(w * 0.5, h * 0.62, 185 - i * 10, Math.PI, 0);
+          c.stroke();
+        });
+
+        // Cute Orange Cat Body
+        c.fillStyle = '#fb923c';
+        c.strokeStyle = '#9a3412';
+        c.lineWidth = 6;
+        c.beginPath(); c.ellipse(w * 0.5, h * 0.74, 86, 76, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+
+        // Tail
+        c.strokeStyle = '#ea580c';
+        c.lineWidth = 22;
+        c.lineCap = 'round';
+        c.beginPath(); c.moveTo(w * 0.66, h * 0.78); c.quadraticCurveTo(w * 0.86, h * 0.72, w * 0.82, h * 0.54); c.stroke();
+
+        // Belly patch
+        c.fillStyle = '#ffedd5';
+        c.beginPath(); c.ellipse(w * 0.5, h * 0.77, 46, 48, 0, 0, Math.PI * 2); c.fill();
+
+        // Ears
+        c.fillStyle = '#fb923c';
+        c.strokeStyle = '#9a3412';
+        c.lineWidth = 6;
+        c.beginPath(); c.moveTo(w * 0.34, h * 0.42); c.lineTo(w * 0.28, h * 0.22); c.lineTo(w * 0.45, h * 0.33); c.closePath(); c.fill(); c.stroke();
+        c.beginPath(); c.moveTo(w * 0.66, h * 0.42); c.lineTo(w * 0.72, h * 0.22); c.lineTo(w * 0.55, h * 0.33); c.closePath(); c.fill(); c.stroke();
+
+        // Head
+        c.beginPath(); c.arc(w * 0.5, h * 0.46, 86, 0, Math.PI * 2); c.fill(); c.stroke();
+
+        // Eyes
+        c.fillStyle = '#1e293b';
+        c.beginPath(); c.arc(w * 0.42, h * 0.44, 11, 0, Math.PI * 2); c.arc(w * 0.58, h * 0.44, 11, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffffff';
+        c.beginPath(); c.arc(w * 0.41, h * 0.42, 4, 0, Math.PI * 2); c.arc(w * 0.57, h * 0.42, 4, 0, Math.PI * 2); c.fill();
+
+        // Nose & Smile
+        c.fillStyle = '#f43f5e';
+        c.beginPath(); c.moveTo(w * 0.48, h * 0.50); c.lineTo(w * 0.52, h * 0.50); c.lineTo(w * 0.50, h * 0.53); c.closePath(); c.fill();
+        c.strokeStyle = '#1e293b';
+        c.lineWidth = 4;
+        c.beginPath(); c.arc(w * 0.47, h * 0.54, 10, 0, Math.PI * 0.85); c.stroke();
+        c.beginPath(); c.arc(w * 0.53, h * 0.54, 10, Math.PI * 0.15, Math.PI); c.stroke();
+
+        // Flowers
+        [[0.16, 0.84, '#f43f5e'], [0.84, 0.86, '#a855f7'], [0.22, 0.70, '#facc15']].forEach(([fx, fy, col]) => {
+          c.fillStyle = col;
+          for (let a = 0; a < 5; a++) {
+            const ang = (a * Math.PI * 2) / 5;
+            c.beginPath();
+            c.arc(w * fx + Math.cos(ang) * 12, h * fy + Math.sin(ang) * 12, 9, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = '#fef08a';
+          c.beginPath(); c.arc(w * fx, h * fy, 8, 0, Math.PI * 2); c.fill();
+        });
+      }
+
+      function drawRocketArt(c, w, h) {
+        // Deep friendly space
+        const bg = c.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#1e1b4b');
+        bg.addColorStop(0.55, '#312e81');
+        bg.addColorStop(1, '#4c1d95');
+        c.fillStyle = bg;
+        c.fillRect(0, 0, w, h);
+
+        // Stars
+        c.fillStyle = '#fef08a';
+        [[50,60,7],[140,90,5],[390,70,8],[430,190,6],[70,280,6],[410,360,7],[120,410,5],[330,420,6]].forEach(([sx, sy, sr]) => {
+          c.beginPath(); c.arc(sx, sy, sr, 0, Math.PI * 2); c.fill();
+        });
+
+        // Saturn planet
+        c.fillStyle = '#f472b6';
+        c.beginPath(); c.arc(w * 0.2, h * 0.24, 42, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#fde047';
+        c.lineWidth = 8;
+        c.beginPath(); c.ellipse(w * 0.2, h * 0.24, 68, 16, -0.3, 0, Math.PI * 2); c.stroke();
+
+        // Moon
+        c.fillStyle = '#fde047';
+        c.beginPath(); c.arc(w * 0.82, h * 0.22, 36, 0, Math.PI * 2); c.fill();
+
+        // Rocket flame
+        c.fillStyle = '#f97316';
+        c.beginPath(); c.moveTo(w * 0.43, h * 0.72); c.lineTo(w * 0.5, h * 0.94); c.lineTo(w * 0.57, h * 0.72); c.closePath(); c.fill();
+        c.fillStyle = '#fde047';
+        c.beginPath(); c.moveTo(w * 0.46, h * 0.72); c.lineTo(w * 0.5, h * 0.86); c.lineTo(w * 0.54, h * 0.72); c.closePath(); c.fill();
+
+        // Fins
+        c.fillStyle = '#ef4444';
+        c.beginPath(); c.moveTo(w * 0.37, h * 0.58); c.lineTo(w * 0.24, h * 0.76); c.lineTo(w * 0.39, h * 0.72); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(w * 0.63, h * 0.58); c.lineTo(w * 0.76, h * 0.76); c.lineTo(w * 0.61, h * 0.72); c.closePath(); c.fill();
+
+        // Rocket Body
+        c.fillStyle = '#f8fafc';
+        c.strokeStyle = '#334155';
+        c.lineWidth = 5;
+        c.beginPath();
+        c.moveTo(w * 0.5, h * 0.14);
+        c.quadraticCurveTo(w * 0.68, h * 0.35, w * 0.62, h * 0.73);
+        c.lineTo(w * 0.38, h * 0.73);
+        c.quadraticCurveTo(w * 0.32, h * 0.35, w * 0.5, h * 0.14);
+        c.closePath();
+        c.fill(); c.stroke();
+
+        // Nose cone
+        c.fillStyle = '#ef4444';
+        c.beginPath();
+        c.moveTo(w * 0.5, h * 0.14);
+        c.quadraticCurveTo(w * 0.60, h * 0.24, w * 0.61, h * 0.32);
+        c.lineTo(w * 0.39, h * 0.32);
+        c.quadraticCurveTo(w * 0.40, h * 0.24, w * 0.5, h * 0.14);
+        c.closePath();
+        c.fill();
+
+        // Window
+        c.fillStyle = '#38bdf8';
+        c.strokeStyle = '#0284c7';
+        c.lineWidth = 7;
+        c.beginPath(); c.arc(w * 0.5, h * 0.48, 34, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.fillStyle = 'rgba(255,255,255,0.6)';
+        c.beginPath(); c.arc(w * 0.47, h * 0.45, 10, 0, Math.PI * 2); c.fill();
+      }
+
+      function drawDinoArt(c, w, h) {
+        // Sky & hills
+        const bg = c.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#bae6fd');
+        bg.addColorStop(0.62, '#fde68a');
+        bg.addColorStop(0.62, '#86efac');
+        bg.addColorStop(1, '#22c55e');
+        c.fillStyle = bg;
+        c.fillRect(0, 0, w, h);
+
+        // Volcano in background
+        c.fillStyle = '#92400e';
+        c.beginPath(); c.moveTo(w * 0.62, h * 0.64); c.lineTo(w * 0.78, h * 0.26); c.lineTo(w * 0.96, h * 0.64); c.closePath(); c.fill();
+        c.fillStyle = '#f97316';
+        c.beginPath(); c.arc(w * 0.78, h * 0.26, 16, 0, Math.PI * 2); c.fill();
+
+        // Friendly Green Dino
+        c.fillStyle = '#22c55e';
+        c.strokeStyle = '#14532d';
+        c.lineWidth = 6;
+
+        // Tail
+        c.beginPath(); c.moveTo(w * 0.42, h * 0.74); c.quadraticCurveTo(w * 0.14, h * 0.78, w * 0.12, h * 0.56); c.quadraticCurveTo(w * 0.26, h * 0.64, w * 0.44, h * 0.62); c.closePath(); c.fill(); c.stroke();
+
+        // Legs
+        c.fillRect(w * 0.36, h * 0.72, 34, 65); c.strokeRect(w * 0.36, h * 0.72, 34, 65);
+        c.fillRect(w * 0.54, h * 0.72, 34, 65); c.strokeRect(w * 0.54, h * 0.72, 34, 65);
+
+        // Body & Neck
+        c.beginPath(); c.ellipse(w * 0.48, h * 0.66, 82, 56, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.beginPath(); c.roundRect(w * 0.52, h * 0.28, 46, 150, 22); c.fill(); c.stroke();
+
+        // Head
+        c.beginPath(); c.ellipse(w * 0.64, h * 0.30, 56, 38, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+
+        // Cute Yellow Spots
+        c.fillStyle = '#fde047';
+        [[0.44, 0.64, 14], [0.54, 0.68, 11], [0.38, 0.70, 9]].forEach(([x, y, r]) => {
+          c.beginPath(); c.arc(w * x, h * y, r, 0, Math.PI * 2); c.fill();
+        });
+
+        // Eye & Smile
+        c.fillStyle = '#1e293b';
+        c.beginPath(); c.arc(w * 0.66, h * 0.27, 8, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fff';
+        c.beginPath(); c.arc(w * 0.65, h * 0.26, 3, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#14532d';
+        c.lineWidth = 4;
+        c.beginPath(); c.arc(w * 0.69, h * 0.33, 14, 0.1 * Math.PI, 0.85 * Math.PI); c.stroke();
+      }
+
+      function drawOceanArt(c, w, h) {
+        // Underwater blue gradient
+        const bg = c.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, '#38bdf8');
+        bg.addColorStop(0.75, '#0284c7');
+        bg.addColorStop(0.75, '#fde047');
+        bg.addColorStop(1, '#eab308');
+        c.fillStyle = bg;
+        c.fillRect(0, 0, w, h);
+
+        // Seaweed
+        c.strokeStyle = '#16a34a';
+        c.lineWidth = 14;
+        c.lineCap = 'round';
+        [0.14, 0.22, 0.82, 0.89].forEach((sx) => {
+          c.beginPath();
+          c.moveTo(w * sx, h * 0.85);
+          c.quadraticCurveTo(w * sx - 18, h * 0.68, w * sx + 10, h * 0.52);
+          c.stroke();
+        });
+
+        // Bubbles
+        c.fillStyle = 'rgba(255,255,255,0.55)';
+        [[0.25, 0.2, 16], [0.3, 0.3, 10], [0.74, 0.18, 18], [0.7, 0.32, 11]].forEach(([bx, by, br]) => {
+          c.beginPath(); c.arc(w * bx, h * by, br, 0, Math.PI * 2); c.fill();
+        });
+
+        // Cute Clownfish
+        c.fillStyle = '#f97316';
+        c.strokeStyle = '#9a3412';
+        c.lineWidth = 5;
+        // Tail fin
+        c.beginPath(); c.moveTo(w * 0.32, h * 0.45); c.lineTo(w * 0.16, h * 0.32); c.lineTo(w * 0.16, h * 0.58); c.closePath(); c.fill(); c.stroke();
+        // Body
+        c.beginPath(); c.ellipse(w * 0.52, h * 0.45, 98, 66, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+        // White stripes
+        c.fillStyle = '#ffffff';
+        c.fillRect(w * 0.44, h * 0.32, 22, 124);
+        c.fillRect(w * 0.57, h * 0.34, 18, 108);
+        // Eye & Smile
+        c.fillStyle = '#1e293b';
+        c.beginPath(); c.arc(w * 0.65, h * 0.42, 10, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffffff';
+        c.beginPath(); c.arc(w * 0.64, h * 0.41, 3.5, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#1e293b';
+        c.lineWidth = 4;
+        c.beginPath(); c.arc(w * 0.68, h * 0.49, 12, 0.2 * Math.PI, 0.85 * Math.PI); c.stroke();
+
+        // Starfish on sand
+        c.fillStyle = '#f43f5e';
+        c.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 34 : 15;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const px = w * 0.52 + Math.cos(a) * r;
+          const py = h * 0.84 + Math.sin(a) * r;
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        c.closePath(); c.fill();
+      }
+
+      function renderMasterArt() {
+        const mctx = masterArtCanvas.getContext('2d');
+        mctx.clearRect(0, 0, 480, 480);
+        THEMES[puzzle.theme].draw(mctx, 480, 480);
+
+        // Draw to reference & peek canvases
+        const rctx = refCanvas.getContext('2d');
+        rctx.clearRect(0, 0, refCanvas.width, refCanvas.height);
+        rctx.drawImage(masterArtCanvas, 0, 0, refCanvas.width, refCanvas.height);
+
+        const pctx = peekCanvas.getContext('2d');
+        pctx.clearRect(0, 0, peekCanvas.width, peekCanvas.height);
+        pctx.drawImage(masterArtCanvas, 0, 0, peekCanvas.width, peekCanvas.height);
+
+        puzzleThemeTitle.textContent = THEMES[puzzle.theme].title;
+      }
+
+      function formatTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      function startPuzzleTimer() {
+        clearInterval(puzzle.timerId);
+        puzzle.timerId = setInterval(() => {
+          if (!puzzle.solved && activeMode === 'puzzle') {
+            puzzle.seconds += 1;
+            puzzleTimeVal.textContent = formatTime(puzzle.seconds);
+          }
+        }, 1000);
+      }
+
+      function initPuzzle() {
+        renderMasterArt();
+        const total = puzzle.size * puzzle.size;
+        puzzle.tiles = Array.from({ length: total }, (_, i) => i);
+
+        // Shuffle until at least 2 tiles are out of place
+        let attempts = 0;
+        do {
+          for (let i = total - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [puzzle.tiles[i], puzzle.tiles[j]] = [puzzle.tiles[j], puzzle.tiles[i]];
+          }
+          attempts++;
+        } while (puzzle.tiles.every((v, idx) => v === idx) && attempts < 20);
+
+        puzzle.selectedPos = null;
+        puzzle.moves = 0;
+        puzzle.seconds = 0;
+        puzzle.solved = false;
+        puzzle.hintPositions = [];
+
+        puzzleMovesVal.textContent = '0';
+        puzzleTimeVal.textContent = '00:00';
+        puzzleWinOverlay.classList.add('hidden');
+        peekOverlay.classList.add('hidden');
+
+        renderPuzzleGrid();
+        startPuzzleTimer();
+      }
+
+      function renderPuzzleGrid() {
+        const n = puzzle.size;
+        const tileSize = 480 / n;
+        puzzleGrid.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+        puzzleGrid.innerHTML = '';
+
+        let correctCount = 0;
+
+        puzzle.tiles.forEach((origIdx, pos) => {
+          const isCorrect = origIdx === pos;
+          if (isCorrect) correctCount++;
+
+          const cell = document.createElement('button');
+          cell.type = 'button';
+          cell.className = 'puzzle-tile relative rounded-xl overflow-hidden border-2 bg-white focus:outline-none ' +
+            (isCorrect ? 'border-emerald-400' : 'border-amber-200');
+          if (puzzle.selectedPos === pos) cell.classList.add('selected');
+          if (puzzle.hintPositions.includes(pos)) cell.classList.add('hint-glow');
+
+          const tc = document.createElement('canvas');
+          tc.width = Math.round(tileSize);
+          tc.height = Math.round(tileSize);
+          tc.className = 'w-full h-full block pointer-events-none';
+          const sx = (origIdx % n) * tileSize;
+          const sy = Math.floor(origIdx / n) * tileSize;
+          tc.getContext('2d').drawImage(masterArtCanvas, sx, sy, tileSize, tileSize, 0, 0, tc.width, tc.height);
+          cell.appendChild(tc);
+
+          if (isCorrect && !puzzle.solved) {
+            const badge = document.createElement('span');
+            badge.className = 'absolute top-1 right-1 bg-emerald-500 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shadow';
+            badge.textContent = '✓';
+            cell.appendChild(badge);
+          }
+
+          cell.addEventListener('click', () => handleTileClick(pos));
+          puzzleGrid.appendChild(cell);
+        });
+
+        const pct = Math.round((correctCount / (n * n)) * 100);
+        puzzleProgressBar.style.width = pct + '%';
+        puzzleProgressText.textContent = pct + '%';
+      }
+
+      function handleTileClick(pos) {
+        if (puzzle.solved) return;
+        puzzle.hintPositions = [];
+
+        if (puzzle.selectedPos === null) {
+          puzzle.selectedPos = pos;
+          SoundFX.swap();
+          renderPuzzleGrid();
+          return;
+        }
+
+        if (puzzle.selectedPos === pos) {
+          puzzle.selectedPos = null;
+          renderPuzzleGrid();
+          return;
+        }
+
+        // Swap the two selected tiles
+        const a = puzzle.selectedPos;
+        const b = pos;
+        [puzzle.tiles[a], puzzle.tiles[b]] = [puzzle.tiles[b], puzzle.tiles[a]];
+        puzzle.selectedPos = null;
+        puzzle.moves += 1;
+        puzzleMovesVal.textContent = puzzle.moves;
+
+        if (puzzle.tiles[a] === a || puzzle.tiles[b] === b) {
+          SoundFX.correctTile();
+        } else {
+          SoundFX.swap();
+        }
+
+        renderPuzzleGrid();
+
+        // Check win
+        if (puzzle.tiles.every((val, idx) => val === idx)) {
+          puzzle.solved = true;
+          clearInterval(puzzle.timerId);
+          SoundFX.win();
+
+          const n = puzzle.size;
+          const ideal = n * n;
+          const stars = puzzle.moves <= ideal ? '⭐⭐⭐' : puzzle.moves <= ideal * 2 ? '⭐⭐☆' : '⭐☆☆';
+          document.getElementById('puzzleWinStars').textContent = stars;
+          document.getElementById('puzzleWinSummary').textContent =
+            `Selesai dalam ${puzzle.moves} langkah (${formatTime(puzzle.seconds)})!`;
+          puzzleWinOverlay.classList.remove('hidden');
+        }
+      }
+
+      // Theme buttons
+      document.querySelectorAll('.theme-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          puzzle.theme = btn.dataset.theme;
+          document.querySelectorAll('.theme-btn').forEach((b) => {
+            if (b.dataset.theme === puzzle.theme) {
+              b.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-orange-500 text-white shadow-[0_3px_0_0_#c2410c]';
+            } else {
+              b.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]';
+            }
+          });
+          SoundFX.swap();
+          initPuzzle();
+        });
+      });
+
+      puzzleSizeSelect.addEventListener('change', () => {
+        puzzle.size = parseInt(puzzleSizeSelect.value, 10) || 3;
+        SoundFX.swap();
+        initPuzzle();
+      });
+
+      document.getElementById('btnShuffle').addEventListener('click', () => {
+        SoundFX.swap();
+        initPuzzle();
+      });
+
+      document.getElementById('btnPeek').addEventListener('click', () => {
+        peekOverlay.classList.toggle('hidden');
+        SoundFX.swap();
+      });
+
+      document.getElementById('btnClosePeek').addEventListener('click', () => {
+        peekOverlay.classList.add('hidden');
+      });
+
+      document.getElementById('btnHint').addEventListener('click', () => {
+        if (puzzle.solved) return;
+        const wrongIdx = puzzle.tiles.findIndex((val, idx) => val !== idx);
+        if (wrongIdx === -1) return;
+        const targetPos = puzzle.tiles.indexOf(wrongIdx);
+        puzzle.hintPositions = [wrongIdx, targetPos];
+        puzzle.selectedPos = null;
+        SoundFX.bonus();
+        renderPuzzleGrid();
+        showToast('Tukar 2 kotak yang menyala hijau!');
+      });
+
+      document.getElementById('btnPuzzleAgain').addEventListener('click', () => {
+        SoundFX.swap();
+        initPuzzle();
+      });
+
+      document.getElementById('btnPuzzleNext').addEventListener('click', () => {
+        const nextIdx = (THEME_ORDER.indexOf(puzzle.theme) + 1) % THEME_ORDER.length;
+        const nextTheme = THEME_ORDER[nextIdx];
+        const btn = document.querySelector(`.theme-btn[data-theme="${nextTheme}"]`);
+        if (btn) btn.click();
+      });
+
+      // ============================================================
+      // 5. INITIALIZATION
+      // ============================================================
+      window.addEventListener('resize', () => {
+        if (activeMode === 'shooter') {
+          resizeShooterCanvas();
+        }
+      });
+
+      window.onload = function () {
+        resizeShooterCanvas();
+        drawShooterFrame();
+        initPuzzle();
+      };
+    })();
+  </script>
+</body>
+</html>
