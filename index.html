@@ -267,6 +267,18 @@
           <button type="button" data-theme="minecraft" class="theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]">⛏️ Hero Minecraft</button>
         </div>
 
+        <!-- Custom Photo: Camera & Upload -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button id="btnOpenCamera" type="button" class="btn-3d bg-gradient-to-r from-violet-500 to-purple-500 hover:from-violet-400 hover:to-purple-400 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#6d28d9] flex items-center gap-1">
+            <span>📷</span><span>Foto Kamera</span>
+          </button>
+          <button id="btnUploadPhoto" type="button" class="btn-3d bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 text-white font-extrabold text-xs sm:text-sm px-3 py-1.5 rounded-xl shadow-[0_3px_0_0_#be123c] flex items-center gap-1">
+            <span>📁</span><span>Upload Gambar</span>
+          </button>
+          <input id="puzzleFileInput" type="file" accept="image/*" class="hidden" />
+          <input id="puzzleCameraFallbackInput" type="file" accept="image/*" capture="environment" class="hidden" />
+        </div>
+
         <!-- Size & Action Buttons -->
         <div class="flex items-center gap-1.5 flex-wrap">
           <select id="puzzleSize" aria-label="Ukuran Puzzle" class="bg-amber-50 border-2 border-amber-300 text-amber-900 text-xs sm:text-sm font-bold rounded-xl px-2.5 py-1.5 focus:outline-none">
@@ -359,6 +371,47 @@
     </section>
 
   </main>
+
+  <!-- Camera Capture Modal -->
+  <div id="cameraModal" class="hidden fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl border-4 border-purple-300 shadow-2xl max-w-md w-full overflow-hidden">
+      <div class="bg-gradient-to-r from-violet-500 to-purple-500 text-white px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📷</span>
+          <h3 class="font-black text-base">Ambil Foto Sekitar Rumah</h3>
+        </div>
+        <button id="btnCloseCamera" type="button" aria-label="Tutup Kamera" class="bg-white/20 hover:bg-white/30 text-white font-black w-8 h-8 rounded-full flex items-center justify-center">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-4 flex flex-col items-center gap-3">
+        <div class="relative w-full max-w-[320px] aspect-square rounded-2xl overflow-hidden bg-slate-900 border-4 border-purple-100 shadow-inner flex items-center justify-center">
+          <video id="cameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+          <div id="cameraErrorBox" class="hidden absolute inset-0 bg-slate-900/90 text-white p-4 flex flex-col items-center justify-center text-center gap-2.5">
+            <span class="text-4xl">📸</span>
+            <p id="cameraErrorText" class="text-xs sm:text-sm font-semibold text-slate-200">Kamera langsung tidak tersedia di perangkat atau izin kamera belum aktif.</p>
+            <button id="btnCameraNativeFallback" type="button" class="btn-3d bg-amber-400 hover:bg-amber-300 text-amber-950 font-black text-xs sm:text-sm px-4 py-2 rounded-xl shadow-[0_3px_0_0_#b45309]">
+              📂 Buka Kamera / Galeri Perangkat
+            </button>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-600 font-medium text-center">
+          Arahkan kamera ke mainan, hewan peliharaan, bunga, atau benda seru di rumah untuk dijadikan puzzle!
+        </p>
+
+        <div class="w-full flex items-center justify-center gap-2">
+          <button id="btnSwitchCamera" type="button" class="btn-3d bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border-2 border-sky-300 shadow-[0_3px_0_0_#7dd3fc]">
+            🔄 Balik Kamera
+          </button>
+          <button id="btnCapturePhoto" type="button" class="btn-3d flex-1 bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-400 hover:to-green-400 text-white font-black text-sm sm:text-base px-4 py-2.5 rounded-xl shadow-[0_4px_0_0_#15803d]">
+            📸 Ambil Foto!
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast notification -->
   <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-full shadow-lg pointer-events-none opacity-0 transition-opacity duration-300 z-50"></div>
@@ -1690,20 +1743,180 @@
         }
       }
 
-      // Theme buttons
-      document.querySelectorAll('.theme-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          puzzle.theme = btn.dataset.theme;
-          document.querySelectorAll('.theme-btn').forEach((b) => {
-            if (b.dataset.theme === puzzle.theme) {
-              b.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-orange-500 text-white shadow-[0_3px_0_0_#c2410c]';
-            } else {
-              b.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]';
-            }
-          });
-          SoundFX.swap();
-          initPuzzle();
+      // Theme buttons (delegated so custom camera/uploaded photo buttons also work)
+      const themeButtonsEl = document.getElementById('themeButtons');
+      function selectPuzzleTheme(themeKey) {
+        if (!THEMES[themeKey]) return;
+        puzzle.theme = themeKey;
+        themeButtonsEl.querySelectorAll('.theme-btn').forEach((b) => {
+          if (b.dataset.theme === puzzle.theme) {
+            b.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-orange-500 text-white shadow-[0_3px_0_0_#c2410c]';
+          } else {
+            b.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]';
+          }
         });
+        SoundFX.swap();
+        initPuzzle();
+      }
+
+      themeButtonsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.theme-btn');
+        if (!btn) return;
+        selectPuzzleTheme(btn.dataset.theme);
+      });
+
+      // --- Custom Photo Helper (Center-Square Crop to 480x480) ---
+      let customPhotoCount = 0;
+      function addCustomPuzzleImage(sourceEl, sourceLabel) {
+        const sw = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+        const sh = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+        if (!sw || !sh) {
+          showToast('Gambar belum siap, coba lagi ya!');
+          return;
+        }
+        const side = Math.min(sw, sh);
+        const sx = Math.floor((sw - side) / 2);
+        const sy = Math.floor((sh - side) / 2);
+
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = 480;
+        cropCanvas.height = 480;
+        cropCanvas.getContext('2d').drawImage(sourceEl, sx, sy, side, side, 0, 0, 480, 480);
+        const dataUrl = cropCanvas.toDataURL('image/jpeg', 0.88);
+
+        customPhotoCount += 1;
+        const key = 'custom_' + customPhotoCount;
+        const label = `${sourceLabel} #${customPhotoCount}`;
+        THEMES[key] = { title: label, imgSrc: dataUrl };
+        THEME_ORDER.push(key);
+
+        const newBtn = document.createElement('button');
+        newBtn.type = 'button';
+        newBtn.dataset.theme = key;
+        newBtn.className = 'theme-btn btn-3d px-3 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-100 text-slate-700 shadow-[0_3px_0_0_#cbd5e1]';
+        newBtn.textContent = `📸 ${label}`;
+        themeButtonsEl.appendChild(newBtn);
+
+        selectPuzzleTheme(key);
+        SoundFX.bonus();
+        showToast(`Yay! ${label} siap jadi puzzle!`);
+      }
+
+      function handleUploadedFile(file, sourceLabel) {
+        if (!file) return;
+        if (!file.type || !file.type.startsWith('image/')) {
+          showToast('Pilih file gambar (JPG, PNG, atau WebP) ya!');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => addCustomPuzzleImage(img, sourceLabel);
+          img.onerror = () => showToast('Gagal membaca gambar. Coba file lain ya!');
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // Upload from device
+      const btnUploadPhoto = document.getElementById('btnUploadPhoto');
+      const puzzleFileInput = document.getElementById('puzzleFileInput');
+      const puzzleCameraFallbackInput = document.getElementById('puzzleCameraFallbackInput');
+
+      btnUploadPhoto.addEventListener('click', () => {
+        puzzleFileInput.value = '';
+        puzzleFileInput.click();
+      });
+      puzzleFileInput.addEventListener('change', (e) => {
+        handleUploadedFile(e.target.files && e.target.files[0], 'Foto Saya');
+      });
+      puzzleCameraFallbackInput.addEventListener('change', (e) => {
+        closeCameraModal();
+        handleUploadedFile(e.target.files && e.target.files[0], 'Foto Kamera');
+      });
+
+      // Camera integration
+      const btnOpenCamera = document.getElementById('btnOpenCamera');
+      const cameraModal = document.getElementById('cameraModal');
+      const cameraVideo = document.getElementById('cameraVideo');
+      const cameraErrorBox = document.getElementById('cameraErrorBox');
+      const cameraErrorText = document.getElementById('cameraErrorText');
+      const btnCloseCamera = document.getElementById('btnCloseCamera');
+      const btnSwitchCamera = document.getElementById('btnSwitchCamera');
+      const btnCapturePhoto = document.getElementById('btnCapturePhoto');
+      const btnCameraNativeFallback = document.getElementById('btnCameraNativeFallback');
+
+      let cameraStream = null;
+      let cameraFacing = 'environment';
+
+      function stopCameraStream() {
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((t) => t.stop());
+          cameraStream = null;
+        }
+        cameraVideo.srcObject = null;
+      }
+
+      function closeCameraModal() {
+        stopCameraStream();
+        cameraModal.classList.add('hidden');
+      }
+
+      async function startCameraPreview() {
+        stopCameraStream();
+        cameraErrorBox.classList.add('hidden');
+        btnCapturePhoto.disabled = false;
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          cameraErrorText.textContent = 'Browser ini tidak mendukung kamera langsung. Gunakan tombol di bawah untuk mengambil foto dari perangkat.';
+          cameraErrorBox.classList.remove('hidden');
+          btnCapturePhoto.disabled = true;
+          return;
+        }
+
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: cameraFacing }, width: { ideal: 720 }, height: { ideal: 720 } },
+            audio: false
+          });
+          cameraVideo.srcObject = cameraStream;
+          await cameraVideo.play().catch(() => {});
+        } catch (err) {
+          cameraErrorText.textContent = 'Kamera tidak bisa dibuka atau izin belum diberikan. Kamu tetap bisa ambil foto lewat kamera/galeri perangkat!';
+          cameraErrorBox.classList.remove('hidden');
+          btnCapturePhoto.disabled = true;
+        }
+      }
+
+      btnOpenCamera.addEventListener('click', () => {
+        cameraModal.classList.remove('hidden');
+        SoundFX.swap();
+        startCameraPreview();
+      });
+
+      btnCloseCamera.addEventListener('click', closeCameraModal);
+      cameraModal.addEventListener('click', (e) => {
+        if (e.target === cameraModal) closeCameraModal();
+      });
+
+      btnSwitchCamera.addEventListener('click', () => {
+        cameraFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+        SoundFX.swap();
+        startCameraPreview();
+      });
+
+      btnCapturePhoto.addEventListener('click', () => {
+        if (!cameraStream || !cameraVideo.videoWidth) {
+          showToast('Kamera belum siap!');
+          return;
+        }
+        addCustomPuzzleImage(cameraVideo, 'Foto Kamera');
+        closeCameraModal();
+      });
+
+      btnCameraNativeFallback.addEventListener('click', () => {
+        puzzleCameraFallbackInput.value = '';
+        puzzleCameraFallbackInput.click();
       });
 
       puzzleSizeSelect.addEventListener('change', () => {
@@ -1745,9 +1958,7 @@
 
       document.getElementById('btnPuzzleNext').addEventListener('click', () => {
         const nextIdx = (THEME_ORDER.indexOf(puzzle.theme) + 1) % THEME_ORDER.length;
-        const nextTheme = THEME_ORDER[nextIdx];
-        const btn = document.querySelector(`.theme-btn[data-theme="${nextTheme}"]`);
-        if (btn) btn.click();
+        selectPuzzleTheme(THEME_ORDER[nextIdx]);
       });
 
       // ============================================================
